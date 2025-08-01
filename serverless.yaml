@@ -1,0 +1,220 @@
+service: musicbox-api
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: eu-west-1
+  stage: ${opt:stage, 'prod'}
+  httpApi:
+    cors:
+      allowedOrigins:
+        - http://localhost:3000
+        - https://your-domain.com
+      allowedHeaders:
+        - Content-Type
+        - Authorization
+      allowedMethods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      allowCredentials: true
+
+functions:
+  api:
+    handler: src/server.handler
+    events:
+      # Health
+      - httpApi:
+          path: /api/health
+          method: GET
+
+      # Auth
+      - httpApi:
+          path: /api/auth/signup
+          method: POST
+      - httpApi:
+          path: /api/auth/login
+          method: POST
+      - httpApi:
+          path: /api/auth/refresh-token
+          method: POST
+      - httpApi:
+          path: /api/auth/forgot-password
+          method: POST
+      - httpApi:
+          path: /api/auth/confirm-password
+          method: POST
+      - httpApi:
+          path: /api/auth/set-new-password
+          method: POST
+
+      # Comments
+      - httpApi:
+          path: /api/comments/review/{reviewId}
+          method: GET
+      - httpApi:
+          path: /api/comments/review/{reviewId}
+          method: POST
+      - httpApi:
+          path: /api/comments/{commentId}
+          method: GET
+      - httpApi:
+          path: /api/comments/{commentId}
+          method: PUT
+      - httpApi:
+          path: /api/comments/{commentId}
+          method: DELETE
+
+      # Diary
+      - httpApi:
+          path: /api/diary
+          method: GET
+      - httpApi:
+          path: /api/diary
+          method: POST
+      - httpApi:
+          path: /api/diary/{entryId}
+          method: GET
+      - httpApi:
+          path: /api/diary/{entryId}
+          method: PUT
+      - httpApi:
+          path: /api/diary/{entryId}
+          method: DELETE
+      - httpApi:
+          path: /api/diary/user/{userId}
+          method: GET
+      - httpApi:
+          path: /api/diary/user/{userId}/stats
+          method: GET
+
+      # Follows
+      - httpApi:
+          path: /api/follows/recent
+          method: GET
+      - httpApi:
+          path: /api/follows/{userId}/mutual
+          method: GET
+      - httpApi:
+          path: /api/follows/{userId}
+          method: POST
+      - httpApi:
+          path: /api/follows/{userId}
+          method: DELETE
+      - httpApi:
+          path: /api/follows/{userId}/followers
+          method: GET
+      - httpApi:
+          path: /api/follows/{userId}/following
+          method: GET
+      - httpApi:
+          path: /api/follows/{userId}/status
+          method: GET
+
+      # Friends
+      - httpApi:
+          path: /api/friends/diary/{userId}
+          method: GET
+
+      # Likes
+      - httpApi:
+          path: /api/likes/review/{reviewId}
+          method: POST
+      - httpApi:
+          path: /api/likes/review/{reviewId}
+          method: DELETE
+      - httpApi:
+          path: /api/likes/review/{reviewId}/status
+          method: GET
+      - httpApi:
+          path: /api/likes/comment/{commentId}
+          method: POST
+      - httpApi:
+          path: /api/likes/comment/{commentId}
+          method: DELETE
+      - httpApi:
+          path: /api/likes/comment/{commentId}/status
+          method: GET
+
+      # Music Projects
+      - httpApi:
+          path: /api/music/projects
+          method: GET
+      - httpApi:
+          path: /api/music/projects
+          method: POST
+      - httpApi:
+          path: /api/music/projects/search
+          method: GET
+      - httpApi:
+          path: /api/music/projects/{projectId}
+          method: GET
+
+      # Profile
+      - httpApi:
+          path: /api/profile
+          method: GET
+      - httpApi:
+          path: /api/profile
+          method: POST
+      - httpApi:
+          path: /api/profile/{userId}
+          method: GET
+      - httpApi:
+          path: /api/profile/{userId}
+          method: PUT
+      - httpApi:
+          path: /api/profile/{userId}
+          method: DELETE
+      - httpApi:
+          path: /api/profile/{userId}/stats
+          method: GET
+
+      # Ratings
+      - httpApi:
+          path: /api/ratings
+          method: GET
+      - httpApi:
+          path: /api/ratings
+          method: POST
+      - httpApi:
+          path: /api/ratings/{ratingId}
+          method: GET
+      - httpApi:
+          path: /api/ratings/{ratingId}
+          method: PUT
+      - httpApi:
+          path: /api/ratings/{ratingId}
+          method: DELETE
+      - httpApi:
+          path: /api/ratings/user/{userId}
+          method: GET
+      - httpApi:
+          path: /api/ratings/user/{userId}/stats
+          method: GET
+      - httpApi:
+          path: /api/ratings/project/{projectId}
+          method: GET
+
+      # Reviews
+      - httpApi:
+          path: /api/reviews
+          method: GET
+      - httpApi:
+          path: /api/reviews/user/{userId}
+          method: GET
+      - httpApi:
+          path: /api/reviews/{reviewId}
+          method: GET
+      - httpApi:
+          path: /api/reviews
+          method: POST
+      - httpApi:
+          path: /api/reviews/{reviewId}
+          method: PUT
+      - httpApi:
+
+plugins:
+  - serverless-offline
+  - serverless-dotenv-plugin
