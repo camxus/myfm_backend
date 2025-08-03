@@ -19,47 +19,81 @@ echo "Creating access keys for $IAM_USER_NAME"
 aws iam create-access-key --user-name "$IAM_USER_NAME" > github-deploy-user-credentials.json
 echo "Access keys saved to github-deploy-user-credentials.json"
 
-# Create DynamoDB tables
-TABLES=("Artists" "Users" "Comments" "Reviews" "DiaryEntries" "Follows" "Projects" "Likes" "Ratings")
+TABLES=("Artists" "Users" "Comments" "Reviews" "DiaryEntries" "Follows" "Projects" "Likes" "Ratings" "Shares" "Notifications" "TrendingProjects")
+
 for TABLE in "${TABLES[@]}"; do
   echo "Creating DynamoDB table: $TABLE"
 
-  case $TABLE in
+  case "$TABLE" in
     "Artists")
       PK="artist_id"
+      SK=""
       ;;
     "Users")
       PK="user_id"
+      SK=""
       ;;
     "Comments")
-      PK="comment_id"
+      PK="review_id"
+      SK="comment_id"
       ;;
     "Reviews")
-      PK="review_id"
+      PK="project_id"
+      SK="review_id"
       ;;
     "DiaryEntries")
-      PK="entry_id"
+      PK="user_id"
+      SK="entry_date"
       ;;
     "Follows")
-      PK="follow_id"
+      PK="follower_id"
+      SK="following_id"
       ;;
     "Projects")
       PK="project_id"
+      SK=""
       ;;
     "Likes")
-      PK="like_id"
+      PK="target_id"
+      SK="user_id"
       ;;
     "Ratings")
-      PK="like_id"
+      PK="project_id"
+      SK="user_id"
+      ;;
+    "Shares")
+      PK="to_user_id"
+      SK="created_at"
+      ;;
+    "Notifications")
+      PK="user_id"
+      SK="notification_id"
+      ;;
+    "TrendingProjects")
+      PK="project_id"
+      SK=""
+      ;;
+    *)
+      PK=""
+      SK=""
       ;;
   esac
 
-  aws dynamodb create-table \
-    --table-name "$TABLE" \
+if [ -n "$SK" ]; then
+  # Create table with both PK and SK
+  aws dynamodb create-table --table-name $TABLE \
+    --attribute-definitions AttributeName=$PK,AttributeType=S AttributeName=$SK,AttributeType=S \
+    --key-schema AttributeName=$PK,KeyType=HASH AttributeName=$SK,KeyType=RANGE \
+    --provisioned-throughput ReadCapacityUnits=5,WriteCapacityUnits=5 \
+    --region "$AWS_REGION"
+else
+  # Create table with only PK
+  aws dynamodb create-table --table-name $TABLE \
     --attribute-definitions AttributeName=$PK,AttributeType=S \
     --key-schema AttributeName=$PK,KeyType=HASH \
     --provisioned-throughput ReadCapacityUnits=5,WriteCapacityUnits=5 \
     --region "$AWS_REGION"
+fi
 done
 
 # Elastic Beanstalk setup

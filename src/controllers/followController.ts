@@ -6,7 +6,7 @@ import { marshall } from "@aws-sdk/util-dynamodb";
 import { DiaryEntry, Follow } from "../types";
 import { AuthRequest } from "../middleware/auth";
 import { asyncHandler } from "../middleware/asyncHandler";
-import { itemsByFilter, getAllItems } from "../utils/dynamoDB";
+import { scanItems, getAllItems } from "../utils/dynamoDB";
 import { getSignedImage } from "../utils/s3";
 import jwt from "jsonwebtoken";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -41,17 +41,19 @@ export const getRecentDiaryEntries = asyncHandler(
       }
 
       const userId = decoded.sub;
-      const followingIds = await itemsByFilter(
-        client,
-        { follower_id: userId },
-        FOLLOW_TBALE,
-        "equals"
-      );
+      const followingIds = (
+        await scanItems<Follow>(
+          client,
+          { follower_id: userId },
+          FOLLOW_TBALE,
+          "equals"
+        )
+      ).map((f) => f.following_id);
 
       let entries = (
         await Promise.all(
           followingIds.map((user_id: string) =>
-            itemsByFilter(client, { user_id }, DIARY_TABLE, "equals")
+            scanItems<DiaryEntry>(client, { user_id }, DIARY_TABLE, "equals")
           )
         )
       ).flat();
@@ -142,7 +144,7 @@ export const getMutualFollows = asyncHandler(
       }
 
       // Get users that current user follows
-      const currentUserFollowing = await itemsByFilter(
+      const currentUserFollowing = await scanItems<Follow>(
         client,
         { follower_id: currentUserId },
         FOLLOWS_TABLE,
@@ -150,7 +152,7 @@ export const getMutualFollows = asyncHandler(
       );
 
       // Get users that target user follows
-      const targetUserFollowing = await itemsByFilter(
+      const targetUserFollowing = await scanItems<Follow>(
         client,
         { follower_id: userId },
         FOLLOWS_TABLE,
@@ -228,7 +230,7 @@ export const followUser = asyncHandler(
       }
 
       // Check if already following
-      const existingFollows = await itemsByFilter(
+      const existingFollows = await scanItems(
         client,
         { follower_id: req.user!.sub, following_id: userId },
         FOLLOWS_TABLE,
@@ -304,7 +306,7 @@ export const unfollowUser = asyncHandler(
     try {
       const { userId } = req.params;
 
-      const existingFollows = await itemsByFilter(
+      const existingFollows = await scanItems<Follow>(
         client,
         { follower_id: req.user!.sub, following_id: userId },
         FOLLOWS_TABLE,
@@ -373,7 +375,7 @@ export const unfollowUser = asyncHandler(
           })
         );
       }
-      res.json({ message: "Unfollowed successfully" });
+      res.json({ message: "Unfollowed successfully", user_id: userId });
     } catch (error: any) {
       console.error("Unfollow user error:", error);
       res.status(500).json({ error: "Internal server error" });
@@ -386,7 +388,7 @@ export const getFollowers = asyncHandler(
     try {
       const { userId } = req.params;
 
-      const follows = await itemsByFilter(
+      const follows = await scanItems<Follow>(
         client,
         { following_id: userId },
         FOLLOWS_TABLE,
@@ -394,7 +396,7 @@ export const getFollowers = asyncHandler(
       );
 
       // Get user details for each follower
-      const followerPromises = follows.map(async (follow: Follow) => {
+      const followerPromises = follows.map(async (follow) => {
         const userResult = await client.send(
           new GetCommand({
             TableName: USERS_TABLE,
@@ -430,7 +432,7 @@ export const getFollowing = asyncHandler(
     try {
       const { userId } = req.params;
 
-      const follows = await itemsByFilter(
+      const follows = await scanItems<Follow>(
         client,
         { follower_id: userId },
         FOLLOWS_TABLE,
@@ -438,7 +440,7 @@ export const getFollowing = asyncHandler(
       );
 
       // Get user details for each following
-      const followingPromises = follows.map(async (follow: Follow) => {
+      const followingPromises = follows.map(async (follow) => {
         const userResult = await client.send(
           new GetCommand({
             TableName: USERS_TABLE,
@@ -484,7 +486,7 @@ export const getFollowStatus = asyncHandler(
       // If item exists, user is following
       const isFollowing = !!followResult.Item;
 
-      res.json({ isFollowing });
+      res.json({ following: isFollowing });
     } catch (error: any) {
       console.error("Get follow status error:", error);
       res.status(500).json({ error: "Internal server error" });

@@ -1,5 +1,6 @@
 import {
   DynamoDBClient,
+  GetItemCommand,
   PutItemCommand,
   QueryCommand,
   QueryCommandInput,
@@ -76,7 +77,29 @@ export const updateItem = async (
   }
 };
 
-export const itemsByFilter = async (
+export const getItem = async <T>(
+  client: DynamoDBClient,
+  TableName: string,
+  key: Record<string, any>
+) => {
+  const command = new GetItemCommand({
+    TableName,
+    Key: marshall(key),
+  });
+
+  try {
+    const result = await client.send(command);
+    if (result.Item) {
+      return unmarshall(result.Item) as T;
+    }
+    return null;
+  } catch (err) {
+    console.error("DynamoDB GetItem error:", err);
+    throw err;
+  }
+};
+
+export const scanItems = async <T>(
   client: DynamoDBClient,
   params: any,
   TableName: string,
@@ -111,17 +134,18 @@ export const itemsByFilter = async (
     if (results.$metadata.httpStatusCode === 200) {
       const items: any = [];
       results.Items?.forEach((item) => {
-        items.push(unmarshall(item));
+        items.push(unmarshall(item))
       });
-      return items;
+      return items as T[];
     }
+    return []
   } catch (err) {
     console.error(err);
     throw err;
   }
 };
 
-export const itemsByFilterMulti = async (
+export const scanItemsMulti = async (
   client: DynamoDBClient,
   params: Record<string, string[] | string>,
   TableName: string
@@ -171,24 +195,23 @@ export const itemsByFilterMulti = async (
   }
 };
 
-export const queryItem = async (
+export const queryItems = async <T>(
   client: DynamoDBClient,
   TableName: string,
-  key: string,
-  partitionKey: any
+  kayValue: Record<string, string>
 ) => {
+  const [[k, pk]] = Object.entries(kayValue);
+
   const p: QueryCommandInput = {
     TableName,
-    KeyConditionExpression: `${key} = :${key}`,
-    ExpressionAttributeValues: marshall({ [`:${key}`]: partitionKey }),
+    KeyConditionExpression: `${k} = :${k}`,
+    ExpressionAttributeValues: marshall({ [`:${k}`]: pk }),
   };
 
   try {
     const results = await client.send(new QueryCommand(p));
-    if (results.Items?.[0]) {
-      const item = unmarshall(results.Items[0]);
-      return item;
-    }
+
+    return results.Items?.map((item) => unmarshall(item) as T) || [];
   } catch (err) {
     console.error(err);
     throw err;
@@ -216,5 +239,31 @@ export const getAllItems = async (
   } catch (err) {
     console.error("DynamoDB Scan error:", err);
     throw err;
+  }
+};
+
+export const batchWriteItems = async (
+  client: DynamoDBClient,
+  items: any[],
+  tableName: string,
+  key: string
+) => {
+  const { BatchWriteCommand } = await import("@aws-sdk/lib-dynamodb");
+
+  const batches = [];
+  for (let i = 0; i < items.length; i += 25) {
+    const batch = items.slice(i, i + 25).map((item) => ({
+      PutRequest: { Item: item },
+    }));
+    batches.push(batch);
+  }
+
+  for (const batch of batches) {
+    const command = new BatchWriteCommand({
+      RequestItems: {
+        [tableName]: batch,
+      },
+    });
+    await client.send(command);
   }
 };

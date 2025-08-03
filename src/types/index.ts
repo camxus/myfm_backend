@@ -38,6 +38,7 @@ export interface User {
 export interface MusicProject {
   project_id: string;
   title: string;
+  title_lower: string;
   artist_id: string;
   type: "single" | "ep" | "album" | "mixtape";
   release_date: string;
@@ -74,8 +75,8 @@ export interface Review {
   user_id: string;
   content?: string;
   rating?: {
-    rating_id: string,
-    rating: number
+    rating_id: string;
+    rating: number;
   };
   like_count?: number;
   comment_count?: number;
@@ -103,7 +104,8 @@ export interface Comment {
 
 export interface Rating {
   rating_id: string;
-  project_id: string;
+  target_id: string;
+  rating_type: string;
   user_id: string;
   rating: number;
   created_at: string;
@@ -122,9 +124,7 @@ export interface DiaryEntry {
   user_id: string;
   project_id: string;
   entry_date: string;
-  rating?: number;
-  notes?: string;
-  is_rewatch?: boolean;
+  rating?: { rating_id: string; rating: number };
   created_at: string;
   updated_at?: string;
 }
@@ -152,4 +152,25 @@ export interface SignUpInput {
 export interface SignInInput {
   username: string;
   password: string;
+}
+
+export type TrendingProject = {
+  trending_score: number;
+  rank: number;
+  last_computed: string;
+  review_count: number;
+  avg_rating: number;
+};
+
+export interface Notification {
+  notification_id: string; // UUID
+  user_id: string; // UUID (customer or therapist)
+  notification_type: string; // e.g. "match_request", "message", "reminder", "system"
+  title: string;
+  action_url?: string | null;
+  expo_action_uri?: string | null;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+  updated_at: string;
 }

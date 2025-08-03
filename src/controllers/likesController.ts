@@ -5,7 +5,7 @@ import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { marshall } from '@aws-sdk/util-dynamodb';
 import { Like } from '../types';
 import { asyncHandler } from '../middleware/asyncHandler';
-import { itemsByFilter } from '../utils/dynamoDB';
+import { scanItems } from '../utils/dynamoDB';
 import jwt from 'jsonwebtoken';
 
 const client = new DynamoDBClient({ region: process.env.AWS_REGION_CODE });
@@ -50,7 +50,7 @@ export const likeReview = asyncHandler(async (req: Request, res: Response) => {
     }
 
     // Check if user already liked this review
-    const existingLikes = await itemsByFilter(
+    const existingLikes = await scanItems(
       client,
       { user_id: userId, target_id: reviewId, target_type: 'review' },
       LIKES_TABLE,
@@ -138,7 +138,7 @@ export const unlikeReview = asyncHandler(async (req: Request, res: Response) => 
     }
 
     // Find existing like
-    const existingLikes = await itemsByFilter(
+    const existingLikes = await scanItems(
       client,
       { user_id: userId, target_id: reviewId, target_type: 'review' },
       LIKES_TABLE,
@@ -222,7 +222,7 @@ export const likeComment = asyncHandler(async (req: Request, res: Response) => {
     }
 
     // Check if user already liked this comment
-    const existingLikes = await itemsByFilter(
+    const existingLikes = await scanItems(
       client,
       { user_id: userId, target_id: commentId, target_type: 'comment' },
       LIKES_TABLE,
@@ -310,7 +310,7 @@ export const unlikeComment = asyncHandler(async (req: Request, res: Response) =>
     }
 
     // Find existing like
-    const existingLikes = await itemsByFilter(
+    const existingLikes = await scanItems(
       client,
       { user_id: userId, target_id: commentId, target_type: 'comment' },
       LIKES_TABLE,
@@ -381,7 +381,7 @@ export const getReviewLikeStatus = asyncHandler(async (req: Request, res: Respon
     
     const userId = decoded.sub;
 
-    const existingLikes = await itemsByFilter(
+    const existingLikes = await scanItems(
       client,
       { user_id: userId, target_id: reviewId, target_type: 'review' },
       LIKES_TABLE,
@@ -421,7 +421,7 @@ export const getCommentLikeStatus = asyncHandler(async (req: Request, res: Respo
     
     const userId = decoded.sub;
 
-    const existingLikes = await itemsByFilter(
+    const existingLikes = await scanItems(
       client,
       { user_id: userId, target_id: commentId, target_type: 'comment' },
       LIKES_TABLE,

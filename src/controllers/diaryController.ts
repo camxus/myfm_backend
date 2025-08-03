@@ -10,7 +10,7 @@ import {
   createDiaryEntrySchema,
   updateDiaryEntrySchema,
 } from "../utils/validation/diaryValidation";
-import { updateItem, itemsByFilter, getAllItems } from "../utils/dynamoDB";
+import { updateItem, scanItems, getAllItems } from "../utils/dynamoDB";
 import { getSignedImage } from "../utils/s3";
 import { S3Client } from "@aws-sdk/client-s3";
 import { DiaryEntry } from "../types";
@@ -34,7 +34,7 @@ export const getDiaryEntries = asyncHandler(
         offset = 0,
       } = req.query;
 
-      let entries = await itemsByFilter(
+      let entries = await scanItems(
         client,
         { user_id: user_id },
         DIARY_TABLE,
@@ -207,10 +207,10 @@ export const createDiaryEntry = asyncHandler(
       const { error, value } = createDiaryEntrySchema.validate(req.body);
       if (error) throw validationErrorHandler(error);
 
-      const { project_id, entry_date, rating, notes, is_rewatch } = value;
+      const { project_id, entry_date, rating } = value;
 
       // Check if user already has an entry for this project on this date
-      const existingEntries = await itemsByFilter(
+      const existingEntries = await scanItems(
         client,
         { user_id: req.user!.sub, project_id, entry_date },
         DIARY_TABLE,
@@ -229,8 +229,6 @@ export const createDiaryEntry = asyncHandler(
         project_id,
         entry_date,
         rating,
-        notes,
-        is_rewatch: is_rewatch || false,
         created_at: new Date().toISOString(),
       };
 
@@ -345,7 +343,7 @@ export const getUserDiary = asyncHandler(
       const { userId } = req.params;
       const { year, month, limit = 20, offset = 0 } = req.query;
 
-      let entries = await itemsByFilter(
+      let entries = await scanItems(
         client,
         { user_id: userId },
         DIARY_TABLE,
@@ -425,7 +423,7 @@ export const getDiaryStats = asyncHandler(
       const { userId } = req.params;
       const { year } = req.query;
 
-      let entries = await itemsByFilter(
+      let entries = await scanItems(
         client,
         { user_id: userId },
         DIARY_TABLE,
@@ -443,16 +441,13 @@ export const getDiaryStats = asyncHandler(
 
       // Calculate statistics
       const totalEntries = entries.length;
-      const totalRewatches = entries.filter(
-        (entry: DiaryEntry) => entry.is_rewatch
-      ).length;
       const entriesWithRatings = entries.filter(
         (entry: DiaryEntry) => entry.rating
       );
       const averageRating =
         entriesWithRatings.length > 0
           ? entriesWithRatings.reduce(
-              (sum: number, entry: DiaryEntry) => sum + (entry.rating || 0),
+              (sum: number, entry: DiaryEntry) => sum + (entry.rating?.rating || 0),
               0
             ) / entriesWithRatings.length
           : 0;
@@ -471,7 +466,6 @@ export const getDiaryStats = asyncHandler(
 
       res.json({
         totalEntries,
-        totalRewatches,
         averageRating: Math.round(averageRating * 10) / 10,
         monthlyBreakdown,
       });

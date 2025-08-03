@@ -1,13 +1,20 @@
-import { Request, Response } from "express";
+import { query, Request, Response } from "express";
 import { v4 as uuidv4, v4 } from "uuid";
 import {
   DynamoDBClient,
   GetItemCommand,
   DeleteItemCommand,
+  QueryCommand,
 } from "@aws-sdk/client-dynamodb";
 import { GetCommand, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
-import { Artist, MusicProject, S3Location, Track } from "../types";
+import {
+  Artist,
+  MusicProject,
+  S3Location,
+  Track,
+  TrendingProject,
+} from "../types";
 import { AuthRequest } from "../middleware/auth";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { validationErrorHandler } from "../middleware/errorMiddleware";
@@ -18,9 +25,10 @@ import {
 import {
   createItem,
   updateItem,
-  itemsByFilter,
+  scanItems,
   getAllItems,
-  itemsByFilterMulti,
+  scanItemsMulti,
+  getItem,
 } from "../utils/dynamoDB";
 import { getSignedImage, saveItemImage } from "../utils/s3";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -28,7 +36,8 @@ import { S3Client } from "@aws-sdk/client-s3";
 const client = new DynamoDBClient({ region: process.env.AWS_REGION_CODE });
 const s3Client = new S3Client({ region: process.env.AWS_REGION_CODE });
 const PROJECTS_TABLE = "Projects";
-const ARTISTS_TABLE = "Artists";;
+const ARTISTS_TABLE = "Artists";
+const TRENDING_TABLE = "TrendingProjects";
 
 export const getProjects = asyncHandler(async (req: Request, res: Response) => {
   try {
@@ -36,18 +45,15 @@ export const getProjects = asyncHandler(async (req: Request, res: Response) => {
 
     let projects = await getAllItems(client, PROJECTS_TABLE);
 
-    if (artist) {
-      let artists = await itemsByFilter(
-        client,
-        { name: artist },
-        ARTISTS_TABLE,
-        "contains"
-      );
-      projects = projects.filter(
-        (p: MusicProject) =>
-          !!artists.find((a: Artist) => a.artist_id === p.artist_id)
-      );
-    }
+    projects = await Promise.all(
+      projects.map(async (project) => {
+        const artist = await getItem<MusicProject>(client, ARTISTS_TABLE, {
+          artist_id: project.artist_id,
+        });
+
+        project.artist = artist;
+      })
+    );
     // Apply filters
     if (type) {
       projects = projects.filter((p: MusicProject) => p.type === type);
@@ -143,34 +149,51 @@ export const searchProjects = asyncHandler(
     try {
       const { q } = req.query;
 
-      if (!q) {
-        return res.json([]);
-      }
+      if (!q) return res.json([]);
 
-      const projects = await getAllItems(client, PROJECTS_TABLE);
       const searchTerm = (q as string).toLowerCase();
 
-      const results = projects.filter(
-        (p: MusicProject) =>
-          p.title.toLowerCase().includes(searchTerm) ||
-          p.genre?.toLowerCase().includes(searchTerm)
+      // Filter projects where title_lower contains searchTerm
+      const results = await scanItems<MusicProject>(
+        client,
+        { title_lower: searchTerm },
+        PROJECTS_TABLE,
+        "contains"
       );
 
-      // Get signed URLs for cover images
-      const resultsWithImages = await Promise.all(
-        results.map(async (project: MusicProject) => {
-          if (project.cover_image) {
-            return await getSignedImage(
+      // Enhance projects with signed images and artist info
+      const enhancedResults = await Promise.all(
+        (results ?? []).map(async (project) => {
+          let cover_image = project.cover_image;
+          let artist: Artist;
+
+          if (cover_image) {
+            project.cover_image = await getSignedImage(
               s3Client,
-              (project.cover_image as S3Location).key
+              (cover_image as S3Location).key
             );
           }
-          return project;
+
+          if (project.artist_id) {
+            artist = (await getItem<Artist>(client, ARTISTS_TABLE, {
+              artist_id: project.artist_id,
+            })) as Artist;
+
+            artist.image = await getSignedImage(
+              s3Client,
+              (artist.image as S3Location).key
+            );
+            (project as MusicProject & { artist: Artist }).artist = artist;
+          }
+
+          return {
+            ...project,
+          };
         })
       );
 
-      res.json(resultsWithImages);
-    } catch (error: any) {
+      res.json(enhancedResults);
+    } catch (error) {
       console.error("Search projects error:", error);
       res.status(500).json({ error: "Internal server error" });
     }
@@ -194,22 +217,19 @@ export const createProject = asyncHandler(
       } = value.data;
 
       const projectId = v4();
-      const newProject: Omit<MusicProject, "project_id" | "created_at"> = {
+
+      const project: MusicProject = {
         title,
+        title_lower: title.toLowerCase(),
         artist_id,
         genre,
         type,
         release_date,
-        cover_image,
         tracks: tracks.map((track: Track) => ({
           ...track,
           track_id: v4(),
           project_id: projectId,
         })),
-      };
-
-      const project: MusicProject = {
-        ...newProject,
         project_id: projectId,
         cover_image: await saveItemImage(
           s3Client,
@@ -230,6 +250,61 @@ export const createProject = asyncHandler(
       });
     } catch (error: any) {
       console.error("Create project error:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  }
+);
+
+export const getTrendingProjects = asyncHandler(
+  async (req: Request, res: Response) => {
+    try {
+      // Query latest 'last_computed' items for partition key 'trending'
+      const queryParams = {
+        TableName: TRENDING_TABLE,
+        KeyConditionExpression: "PK = :pk",
+        ExpressionAttributeValues: {
+          ":pk": { S: "trending" },
+        },
+        ScanIndexForward: false, // Descending order, latest first
+        Limit: 100, // Top 100 trending projects
+      };
+
+      const data = await client.send(new QueryCommand(queryParams));
+
+      if (!data.Items || data.Items.length === 0) {
+        return res.json([]);
+      }
+
+      const trendingProjects = data.Items.map((item) => unmarshall(item));
+
+      const sorted = trendingProjects.sort((a, b) => a.rank - b.rank);
+
+      const enhanced: (TrendingProject & { project: MusicProject })[] =
+        await Promise.all(
+          sorted.map(async (t: any) => {
+            const project: MusicProject = t.cached_project_data;
+
+            project.cover_image = project.cover_image
+              ? await getSignedImage(
+                  s3Client,
+                  (project.cover_image as S3Location).key
+                )
+              : undefined;
+
+            return {
+              trending_score: t.trending_score,
+              rank: t.rank,
+              last_computed: t.last_computed,
+              review_count: t.review_count ?? 0,
+              avg_rating: t.avg_rating ?? 0,
+              project,
+            };
+          })
+        );
+
+      res.json(enhanced);
+    } catch (error: any) {
+      console.error("Get trending projects error:", error);
       res.status(500).json({ error: "Internal server error" });
     }
   }

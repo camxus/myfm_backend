@@ -11,7 +11,7 @@ import {
   createReviewSchema,
   updateReviewSchema,
 } from "../utils/validation/reviewValidation";
-import { updateItem, itemsByFilter, getAllItems } from "../utils/dynamoDB";
+import { updateItem, scanItems, getAllItems } from "../utils/dynamoDB";
 import { getSignedImage } from "../utils/s3";
 import { S3Client } from "@aws-sdk/client-s3";
 import {
@@ -183,7 +183,7 @@ export const createReview = asyncHandler(
       } = value;
 
       // Check if user already reviewed this project
-      const existingReviews = await itemsByFilter(
+      const existingReviews = await scanItems(
         client,
         { project_id, user_id: req.user!.sub },
         REVIEWS_TABLE,
@@ -340,7 +340,7 @@ export const getUserReviews = asyncHandler(
     try {
       const { userId } = req.params;
 
-      const reviews = await itemsByFilter(
+      const reviews = await scanItems(
         client,
         { user_id: userId },
         REVIEWS_TABLE,
@@ -417,7 +417,7 @@ export const getProjectReviews = asyncHandler(
     try {
       const { projectId } = req.params;
 
-      const reviews = await itemsByFilter(
+      const reviews = await scanItems(
         client,
         { project_id: projectId },
         REVIEWS_TABLE,

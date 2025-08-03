@@ -11,7 +11,7 @@ import {
   createRatingSchema,
   updateRatingSchema,
 } from "../utils/validation/ratingValidation";
-import { updateItem, itemsByFilter, getAllItems } from "../utils/dynamoDB";
+import { updateItem, scanItems, getAllItems } from "../utils/dynamoDB";
 import { getSignedImage } from "../utils/s3";
 import { S3Client } from "@aws-sdk/client-s3";
 
@@ -22,7 +22,7 @@ const USERS_TABLE = "Users";
 const PROJECTS_TABLE = "Projects";
 
 async function recalculateProjectRating(project_id: string) {
-  const ratings = await itemsByFilter(
+  const ratings = await scanItems<Rating>(
     client,
     { project_id },
     RATINGS_TABLE,
@@ -32,7 +32,7 @@ async function recalculateProjectRating(project_id: string) {
   const totalRatings = ratings.length;
   const averageRating =
     totalRatings > 0
-      ? ratings.reduce((sum: any, r: { rating: Rating }) => sum + r.rating, 0) /
+      ? ratings.reduce((sum: any, r: { rating: number }) => sum + r.rating, 0) /
         totalRatings
       : 0;
 
@@ -51,14 +51,13 @@ async function recalculateProjectRating(project_id: string) {
 
 export const getRatings = asyncHandler(async (req: Request, res: Response) => {
   try {
-    const { project_id, user_id, rating, limit = 20, offset = 0 } = req.query;
+    const { target_id, user_id, rating, limit = 20, offset = 0 } = req.query;
 
     let ratings = await getAllItems(client, RATINGS_TABLE);
 
     // Apply filters
-    if (project_id) {
-      ratings = ratings.filter((r: Rating) => r.project_id === project_id);
-    }
+    ratings = ratings.filter((r: Rating) => r.target_id === target_id);
+
     if (user_id) {
       ratings = ratings.filter((r: Rating) => r.user_id === user_id);
     }
@@ -113,7 +112,7 @@ export const getRatings = asyncHandler(async (req: Request, res: Response) => {
           const projectResult = await client.send(
             new GetCommand({
               TableName: PROJECTS_TABLE,
-              Key: { project_id: rating.project_id },
+              Key: { target_id: rating.target_id },
             })
           );
           if (projectResult.Item) {
@@ -215,25 +214,26 @@ export const handleCreateRating = async (req: AuthRequest, res: Response) => {
   const { error, value } = createRatingSchema.validate(req.body);
   if (error) throw validationErrorHandler(error);
 
-  const { project_id, rating } = value;
+  const { target_id, rating, rating_type } = value;
 
   // Check if user already rated this project
-  const existingRatings = await itemsByFilter(
-    client,
-    { project_id, user_id: req.user!.sub },
-    RATINGS_TABLE,
-    "equals"
-  );
+  // const existingRatings = await scanItems(
+  //   client,
+  //   { target_id, user_id: req.user!.sub },
+  //   RATINGS_TABLE,
+  //   "equals"
+  // );
 
-  if (existingRatings && existingRatings.length > 0) {
-    return res
-      .status(400)
-      .json({ error: "You have already rated this project" });
-  }
+  // if (existingRatings && existingRatings.length > 0) {
+  //   return res
+  //     .status(400)
+  //     .json({ error: "You have already rated this project" });
+  // }
 
   const newRating: Rating = {
     rating_id: uuidv4(),
-    project_id,
+    target_id,
+    rating_type,
     user_id: req.user!.sub,
     rating,
     created_at: new Date().toISOString(),
@@ -246,7 +246,8 @@ export const handleCreateRating = async (req: AuthRequest, res: Response) => {
     })
   );
 
-  await recalculateProjectRating(project_id);
+  if (newRating.rating_type === "project")
+    await recalculateProjectRating(target_id);
 
   return newRating;
 };
@@ -369,7 +370,7 @@ export const getUserRatings = asyncHandler(
       const { userId } = req.params;
       const { limit = 20, offset = 0 } = req.query;
 
-      const ratings = await itemsByFilter(
+      const ratings = await scanItems<Rating>(
         client,
         { user_id: userId },
         RATINGS_TABLE,
@@ -395,10 +396,12 @@ export const getUserRatings = asyncHandler(
 
           // Get project details
           try {
+            if (rating.rating_type !== "project") return;
+
             const projectResult = await client.send(
               new GetCommand({
                 TableName: PROJECTS_TABLE,
-                Key: { project_id: rating.project_id },
+                Key: { project_id: rating.target_id },
               })
             );
             if (projectResult.Item) {
@@ -436,7 +439,7 @@ export const getProjectRatings = asyncHandler(
       const { projectId } = req.params;
       const { limit = 20, offset = 0 } = req.query;
 
-      const ratings = await itemsByFilter(
+      const ratings = await scanItems<Rating>(
         client,
         { project_id: projectId },
         RATINGS_TABLE,
@@ -512,7 +515,7 @@ export const getRatingStats = asyncHandler(
     try {
       const { userId } = req.params;
 
-      const ratings = await itemsByFilter(
+      const ratings = await scanItems<Rating>(
         client,
         { user_id: userId },
         RATINGS_TABLE,

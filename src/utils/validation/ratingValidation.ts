@@ -1,7 +1,8 @@
 import Joi from 'joi';
 
 export const createRatingSchema = Joi.object({
-  project_id: Joi.string().required(),
+  target_id: Joi.string().required(),
+  rating_type: Joi.string().required(),
   project_rating: Joi.number().min(1).max(5).required(),
   track_ratings: Joi.array()
     .items(

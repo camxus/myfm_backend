@@ -17,7 +17,7 @@ import { Artist } from "../types";
 import {
   createItem,
   getAllItems,
-  itemsByFilter,
+  scanItems,
   updateItem,
 } from "../utils/dynamoDB";
 import { saveItemImage } from "../utils/s3";

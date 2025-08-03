@@ -14,9 +14,8 @@ import { validationErrorHandler } from "../middleware/errorMiddleware";
 import { updateUserSchema } from "../utils/validation/profileValidation";
 import {
   updateItem,
-  itemsByFilter,
+  scanItems,
   getAllItems,
-  queryItem,
 } from "../utils/dynamoDB";
 import { getSignedImage, saveItemImage } from "../utils/s3";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -44,7 +43,7 @@ const getUserStatistics = async (userId: string) => {
   try {
     // Get user's reviews count
     const reviews =
-      (await itemsByFilter(
+      (await scanItems(
         client,
         { user_id: userId },
         REVIEWS_TABLE,
@@ -53,7 +52,7 @@ const getUserStatistics = async (userId: string) => {
 
     // Get user's followers count
     const followers: Follow[] =
-      (await itemsByFilter(
+      (await scanItems(
         client,
         { following_id: userId },
         FOLLOWS_TABLE,
@@ -62,7 +61,7 @@ const getUserStatistics = async (userId: string) => {
 
     // Get user's following count
     const following: Follow[] =
-      (await itemsByFilter(
+      (await scanItems(
         client,
         { follower_id: userId },
         FOLLOWS_TABLE,
@@ -139,14 +138,14 @@ export const getProfile = asyncHandler(
       const favorite_projects = (
         await Promise.all(
           result.Item.favorite_projects.map(async (project_id: string) => {
-            let [project]: MusicProject[] = await itemsByFilter(
+            let [project]: MusicProject[] = await scanItems(
               client,
               { project_id },
               PROJECTS_TABLE,
               "equals"
             );
 
-            let [artist]: Artist[] = await itemsByFilter(
+            let [artist]: Artist[] = await scanItems(
               client,
               { artist_id: project.artist_id },
               PROJECTS_TABLE,
@@ -180,7 +179,7 @@ export const getProfile = asyncHandler(
       const favorite_artists = (
         await Promise.all(
           result.Item.favorite_artists.map(async (artist_id: string) => {
-            const [artist] = await itemsByFilter(
+            const [artist] = await scanItems(
               client,
               { artist_id },
               ARTISTS_TABLE,
@@ -319,7 +318,7 @@ export const updateProfile = asyncHandler(
         await Promise.all(
           updatedUser?.Item.favorite_projects.map(
             async (project_id: string) => {
-              const [project] = await itemsByFilter(
+              const [project] = await scanItems(
                 client,
                 { project_id },
                 PROJECTS_TABLE,
@@ -342,7 +341,7 @@ export const updateProfile = asyncHandler(
       const favorite_artists = (
         await Promise.all(
           updatedUser?.Item.favorite_artists.map(async (artist_id: string) => {
-            const [artist] = await itemsByFilter(
+            const [artist] = await scanItems(
               client,
               { artist_id },
               ARTISTS_TABLE,
@@ -597,7 +596,7 @@ export const getUserStats = asyncHandler(
 
       // Calculate average rating from reviews
       const reviews =
-        (await itemsByFilter(
+        (await scanItems(
           client,
           { user_id: userId },
           REVIEWS_TABLE,

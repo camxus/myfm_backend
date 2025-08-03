@@ -7,7 +7,7 @@ import { Share } from "../types";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { validationErrorHandler } from "../middleware/errorMiddleware";
 import { createShareSchema } from "../utils/validation/shareValidation";
-import { itemsByFilter, updateItem } from "../utils/dynamoDB";
+import { scanItems, updateItem } from "../utils/dynamoDB";
 import { getSignedImage } from "../utils/s3";
 import jwt from "jsonwebtoken";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -17,6 +17,7 @@ const s3Client = new S3Client({ region: process.env.AWS_REGION_CODE });
 const SHARES_TABLE = "Shares";
 const USERS_TABLE = "Users";
 const PROJECTS_TABLE = "Projects";
+const ARTISTS_TABLE = "Projects";
 
 // Share a project with a user
 export const shareProject = asyncHandler(
@@ -75,7 +76,7 @@ export const shareProject = asyncHandler(
       }
 
       // Check if already shared this project to this user
-      const existingShares = await itemsByFilter(
+      const existingShares = await scanItems(
         client,
         { from_user_id: fromUserId, to_user_id, project_id },
         SHARES_TABLE,
@@ -144,7 +145,7 @@ export const getReceivedShares = asyncHandler(
       const userId = decoded.sub;
       const { limit = 20, offset = 0, unread_only } = req.query;
 
-      let shares = await itemsByFilter(
+      let shares = await scanItems(
         client,
         { to_user_id: userId },
         SHARES_TABLE,
@@ -201,9 +202,16 @@ export const getReceivedShares = asyncHandler(
             );
             if (projectResult.Item) {
               let project = projectResult.Item;
+              const artistResult = await client.send(
+                new GetCommand({
+                  TableName: ARTISTS_TABLE,
+                  Key: { artist_id: project.artist_id },
+                })
+              );
               if (project.cover_image) {
                 project.cover_image = await getSignedImage(s3Client, project.cover_image.key);
               }
+              project.artist = artistResult.Item
             }
           } catch (error) {
             console.error("Error fetching project for share:", error);
@@ -249,7 +257,7 @@ export const getSentShares = asyncHandler(
       const userId = decoded.sub;
       const { limit = 20, offset = 0 } = req.query;
 
-      const shares = await itemsByFilter(
+      const shares = await scanItems(
         client,
         { from_user_id: userId },
         SHARES_TABLE,
@@ -479,7 +487,7 @@ export const getShareStats = asyncHandler(
       const userId = decoded.sub;
 
       // Get received shares
-      const receivedShares = await itemsByFilter(
+      const receivedShares = await scanItems(
         client,
         { to_user_id: userId },
         SHARES_TABLE,
@@ -487,7 +495,7 @@ export const getShareStats = asyncHandler(
       );
 
       // Get sent shares
-      const sentShares = await itemsByFilter(
+      const sentShares = await scanItems(
         client,
         { from_user_id: userId },
         SHARES_TABLE,

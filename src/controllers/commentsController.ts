@@ -10,7 +10,7 @@ import {
   createCommentSchema,
   updateCommentSchema,
 } from "../utils/validation/commentValidation";
-import { updateItem, itemsByFilter } from "../utils/dynamoDB";
+import { updateItem, scanItems } from "../utils/dynamoDB";
 import { getSignedImage } from "../utils/s3";
 import jwt from "jsonwebtoken";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -26,7 +26,7 @@ export const getComments = asyncHandler(async (req: Request, res: Response) => {
     const { reviewId } = req.params;
     const { limit = 20, offset = 0 } = req.query;
 
-    const comments = await itemsByFilter(
+    const comments = await scanItems(
       client,
       { review_id: reviewId },
       COMMENTS_TABLE,

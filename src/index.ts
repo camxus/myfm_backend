@@ -14,6 +14,7 @@ import commentsRoutes from './routes/comments';
 import sharesRoutes from './routes/shares';
 import spotifyRoutes from './routes/spotify';
 import friendsRoutes from './routes/friends';
+import notificationRoutes from './routes/notificaitons';
 
 dotenv.config();
 
@@ -42,13 +43,14 @@ app.use('/api/comments', commentsRoutes);
 app.use('/api/shares', sharesRoutes);
 app.use('/api/spotify', spotifyRoutes);
 app.use('/api/friends', friendsRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ 
     status: 'OK', 
     timestamp: new Date().toISOString(),
-    service: 'MusicBox API'
+    service: 'myFm API'
   });
 });
 
@@ -67,7 +69,7 @@ app.use('*', (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`🎵 MusicBox API server running on port ${PORT}`);
+  console.log(`🎵 myFM API server running on port ${PORT}`);
   console.log(`📍 Health check: http://localhost:${PORT}/api/health`);
 });
 
